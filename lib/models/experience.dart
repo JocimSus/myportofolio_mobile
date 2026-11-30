@@ -1,23 +1,55 @@
+import 'package:json_annotation/json_annotation.dart';
+
+part 'experience.g.dart';
+
+@JsonSerializable(fieldRename: FieldRename.snake)
 class Experience {
+  @JsonKey(includeToJson: false)
+  final String? id;
   final String title;
   final String description;
   final String category;
+  @JsonKey(name: 'thumbnail', defaultValue: '', toJson: _thumbnailToJson)
   final String thumbnailUrl;
+  @JsonKey(toJson: formatDate)
   final DateTime startDate;
-  final DateTime? endDate; // null berarti masih berlangsung
+  @JsonKey(toJson: _optionalDateToJson)
+  final DateTime? endDate;
 
-  Experience({
+  const Experience({
+    this.id,
     required this.title,
     required this.description,
     required this.category,
-    required this.thumbnailUrl,
+    this.thumbnailUrl = '',
     required this.startDate,
     this.endDate,
   });
 
-  // Penyimpanan sementara di memori untuk semua pengalaman yang ditambahkan
-  // lewat formulir. Data hilang saat aplikasi dimulai ulang.
-  static final List<Experience> items = [];
+  factory Experience.fromJson(Map<String, dynamic> json) =>
+      _$ExperienceFromJson(json);
+
+  Map<String, dynamic> toJson() => _$ExperienceToJson(this);
+
+  static const categories = {
+    'internship': 'Internship',
+    'research': 'Research',
+    'volunteer': 'Volunteer',
+    'part-time': 'Part-Time',
+    'full-time': 'Full-Time',
+    'freelance': 'Freelance',
+    'competition': 'Competition',
+    'organization': 'Organization',
+    'committee': 'Committee',
+    'community': 'Community',
+  };
+
+  String get categoryLabel => categories[category] ?? category;
+
+  static String? _thumbnailToJson(String url) => url.isEmpty ? null : url;
+
+  static String? _optionalDateToJson(DateTime? date) =>
+      date == null ? null : formatDate(date);
 
   bool get isOngoing => endDate == null;
 

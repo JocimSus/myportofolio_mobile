@@ -1,5 +1,7 @@
 # portfolio_mobile
 
+[![CI](https://github.com/JocimSus/myportofolio_mobile/actions/workflows/main.yaml/badge.svg)](https://github.com/JocimSus/myportofolio_mobile/actions/workflows/main.yaml)
+
 Aplikasi mobile portofolio pribadi berbasis Flutter, dikerjakan untuk mata kuliah
 Pemrograman Berbasis Platform (CSGE602022) Fakultas Ilmu Komputer Universitas
 Indonesia, Semester Gasal 2026/2027. Proyek ini melanjutkan rangkaian Tutorial dan
@@ -11,7 +13,7 @@ struktur dasar widget).
 Aplikasi ini menampilkan halaman utama portofolio berisi:
 
 - 3 `InfoCard` (NPM, Name, Class) yang menampilkan identitas pemilik portofolio.
-- 4 `ItemCard` (Lihat Proyek, Tambah Proyek, Tambah Pengalaman, Logout) sebagai
+- 5 `ItemCard` (Lihat Proyek, Tambah Proyek, Lihat Pengalaman, Tambah Pengalaman, Logout) sebagai
   tombol aksi dengan warna latar berbeda-beda dan `SnackBar` interaktif saat
   ditekan. Kartu **Tambah Proyek** dan **Tambah Pengalaman** membuka halaman
   formulir masing-masing lewat `Navigator.push()`.
@@ -23,12 +25,9 @@ Halaman formulir:
 
 - **Add Project Form** (`lib/screens/project_form.dart`, Tutorial 09): nama,
   deskripsi, kategori, teknologi, dan tautan proyek dengan validasi dasar.
-- **Add Experience Form** (`lib/screens/experience_form.dart`, Tugas 8):
-  meniru model `Experience` pada portofolio web (judul, deskripsi, kategori,
-  thumbnail URL, tanggal mulai/selesai) dengan `showDatePicker()`, validasi
-  format URL, validasi urutan tanggal, serta saklar bonus "Sedang berlangsung"
-  yang menonaktifkan tanggal selesai. Setelah validasi lolos, ringkasan isian
-  ditampilkan dalam `AlertDialog`.
+- **Experience** menyediakan daftar, pencarian judul, dan detail publik dari
+  Django. Form tambah memvalidasi tanggal dan thumbnail serta mengirim data
+  dengan token DRF. Akun perlu izin `home.add_experience`.
 
 Struktur kode memisahkan `main.dart` (bootstrap aplikasi, `MyApp`) dari
 `lib/screens/` (halaman `MyHomePage`, `ProjectFormPage`, `ExperienceFormPage`)
@@ -37,15 +36,26 @@ dan `lib/widgets/` (`LeftDrawer`, `ItemCard`), sesuai dengan materi Tutorial
 
 ## Setup Proyek
 
-1. Pastikan Flutter SDK sudah terpasang (`flutter doctor`).
-2. Clone repositori ini, lalu jalankan:
+1. Ikuti setup [repositori Django](https://github.com/JocimSus/myportofolio),
+   jalankan `python manage.py migrate`, lalu `python manage.py runserver`.
+   Siapkan akun uji dengan izin `home.add_experience` melalui Django Admin.
+2. Pastikan Flutter SDK sudah terpasang (`flutter doctor`), lalu jalankan
+   perintah berikut di repositori Flutter. Emulator Android menggunakan
+   `http://10.0.2.2:8000` secara default.
    ```bash
    flutter pub get
+   dart run build_runner build --delete-conflicting-outputs
    flutter run
    ```
-3. Untuk memastikan kualitas kode, jalankan:
+3. Untuk Chrome, izinkan `http://localhost:7357` di `CORS_ALLOWED_ORIGINS`
+   backend, lalu jalankan `flutter run -d chrome --web-port=7357 --dart-define=API_BASE_URL=http://localhost:8000`.
+   Untuk backend terpasang, gunakan `--dart-define=API_BASE_URL=https://joachim-susatiyo-portofolio.pws.cs.ui.ac.id`.
+   Cek [endpoint Experience publik](https://joachim-susatiyo-portofolio.pws.cs.ui.ac.id/api/v1/experiences/).
+4. Jalankan pemeriksaan lokal. APK release tersedia sebagai artefak
+   `app-release-apk` pada run GitHub Actions yang berhasil.
    ```bash
    flutter analyze
+   flutter test
    ```
 
 ## Reflections
@@ -90,3 +100,16 @@ Pada Individual Assignment 8, AI agent ini digunakan untuk:
 Bagian yang tetap dikerjakan manual: pemilihan bagian portofolio (Pengalaman) dan fitur bonus diputuskan sendiri dari opsi yang dibahas bersama AI; pengujian alur di Chrome (buka formulir dari kartu dan drawer, submit input valid/tidak valid, navigasi Home) dilakukan langsung. Jawaban reflektif ditinjau dan disesuaikan dengan pemahaman sendiri sebelum dikumpulkan.
 
 Keterbatasan AI: AI memverifikasi lewat `flutter analyze` yang hanya menangkap kesalahan statis, bukan perilaku runtime — misalnya posisi dialog, perilaku date picker, dan keterjangkauan tombol **Save** saat papan ketik tampil tetap harus dicek manual dengan `flutter run` di Chrome dan di layar selebar ponsel.
+
+### Assignment 9
+
+1. Pada tugas ini saya menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` supaya pemetaan field seperti `startDate` ke `start_date` cukup diatur di model `Experience`. Kalau tiap widget menyusun `Map<String, dynamic>` sendiri, saya bisa saja mengirim `startDate` padahal Django mengharapkan `start_date`, sehingga formulir yang sudah lolos validasi Flutter tetap ditolak. Saya juga memakai `@JsonKey(includeToJson: false)` supaya aplikasi bisa membaca UUID dari Django untuk membuka detail dan membiarkan Django menetapkan UUID saat entri baru dibuat.
+2. Saya memanggil `getExperiences()` di `initState()` karena `build()` bisa dipanggil berkali-kali. Kalau `Future` dibuat langsung di `build()`, Flutter bisa mengirim GET lagi saat widget dibangun ulang. Di halaman Experience, saya membuat `Future` baru ketika pengguna mencari, menekan Retry, atau menyegarkan daftar. `ApiException` menyimpan status HTTP, sehingga aplikasi bisa meminta login ulang saat menerima `401` dan menampilkan pesan izin saat menerima `403`. Daftar kosong tetap bisa ditampilkan sebagai hasil GET yang berhasil.
+3. `SessionAuthentication` memakai cookie sesi yang dikirim browser setelah saya login ke Django. Untuk operasi tulis lewat sesi, Django juga memeriksa token CSRF. Pada Flutter, saya memakai `TokenAuthentication` karena aplikasi bisa mengirim token secara langsung lewat header `Authorization`, tanpa bergantung pada sesi browser. Saya tetap mengaktifkan autentikasi sesi untuk portofolio web. Di endpoint Experience, Django memeriksa token lebih dulu supaya token yang sudah dicabut menghasilkan `401` dan Flutter bisa meminta pengguna login kembali.
+4. Di `.github/workflows/main.yaml`, job `build` memakai `very_good_workflows` untuk memasang dependensi, menjalankan `build_runner` lewat langkah `setup`, memeriksa format, menganalisis kode, dan menjalankan tes beserta laporan coverage. Setelah `build` lulus, job `build_apk` menyiapkan dependensi dan kode hasil generasi di runner-nya sendiri, lalu mengunggah APK release sebagai `app-release-apk`. Saya memasukkan `*.g.dart` ke `.gitignore` karena file tersebut bisa dibuat ulang dari anotasi model, baik di lokal maupun di CI.
+
+#### AI Disclosure
+
+Pada Assignment 9, saya menggunakan Codex untuk membaca checklist tugas, mengecek endpoint Django, dan membantu menyusun rencana TDD. Struktur modul Tutorial 10 tetap dipakai, dan tampilan serta pencarian Experience mengikuti portofolio web. Saya juga memilih untuk menyesuaikan autentikasi di Django supaya token yang dicabut menghasilkan `401`.
+
+Codex membantu menulis tes, mengimplementasikan integrasi Experience, dan memperbarui workflow CI.

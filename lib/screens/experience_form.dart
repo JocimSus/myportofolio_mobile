@@ -1,9 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:portfolio_mobile/models/experience.dart';
+import 'package:portfolio_mobile/services/api_client.dart';
+import 'package:portfolio_mobile/services/auth_state.dart';
+import 'package:portfolio_mobile/widgets/auth_guard.dart';
 import 'package:portfolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 class ExperienceFormPage extends StatefulWidget {
   const ExperienceFormPage({super.key});
+
+  static Future<bool> open(BuildContext context) async {
+    if (!await ensureLoggedIn(context) || !context.mounted) return false;
+    return await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(builder: (_) => const ExperienceFormPage()),
+        ) ??
+        false;
+  }
 
   @override
   State<ExperienceFormPage> createState() => _ExperienceFormPageState();
@@ -14,30 +27,17 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
   String _title = "";
   String _description = "";
-  String _category = "Internship"; // default
+  String _category = 'internship';
   String _thumbnailUrl = "";
   DateTime? _startDate;
   DateTime? _endDate;
   bool _isOngoing = false;
+  bool _isSubmitting = false;
 
   // Controller agar teks tanggal bisa diisi/dikosongkan secara terprogram
   // setelah pengguna memilih tanggal lewat showDatePicker().
   final TextEditingController _startDateController = TextEditingController();
   final TextEditingController _endDateController = TextEditingController();
-
-  // Kategori meniru pilihan ExperienceType pada model web portofolio.
-  final List<String> _categories = [
-    'Internship',
-    'Research',
-    'Volunteer',
-    'Part-Time',
-    'Full-Time',
-    'Freelance',
-    'Competition',
-    'Organization',
-    'Committee',
-    'Community',
-  ];
 
   @override
   void dispose() {
@@ -56,7 +56,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
       firstDate: DateTime(2000),
       lastDate: DateTime(now.year + 5),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       if (isStartDate) {
         _startDate = picked;
@@ -68,19 +68,68 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     });
   }
 
-  void _resetForm() {
-    _formKey.currentState!.reset();
-    _startDateController.clear();
-    _endDateController.clear();
-    setState(() {
-      _title = "";
-      _description = "";
-      _category = "Internship";
-      _thumbnailUrl = "";
-      _startDate = null;
-      _endDate = null;
-      _isOngoing = false;
-    });
+  Future<void> _submit() async {
+    if (_isSubmitting || !_formKey.currentState!.validate()) return;
+
+    final experience = Experience(
+      title: _title.trim(),
+      description: _description.trim(),
+      category: _category,
+      thumbnailUrl: _thumbnailUrl.trim(),
+      startDate: _startDate!,
+      endDate: _isOngoing ? null : _endDate,
+    );
+    final auth = context.read<AuthState>();
+    final api = context.read<ApiClient>();
+    setState(() => _isSubmitting = true);
+    try {
+      if (!await ensureLoggedIn(context) || !mounted) return;
+      final token = auth.token;
+      if (token == null) return;
+
+      try {
+        await api.createExperience(experience, token: token);
+      } on ApiException catch (error) {
+        if (error.statusCode == 401) {
+          auth.clearSession(token: token);
+          if (!mounted) return;
+          _showError('Sesi berakhir. Silakan login kembali.');
+          await ensureLoggedIn(context);
+        } else if (mounted) {
+          _showError(
+            error.statusCode == 403
+                ? 'Akun ini tidak punya izin menambah pengalaman.'
+                : 'Gagal menyimpan pengalaman (${error.statusCode}).',
+          );
+        }
+        return;
+      }
+
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Pengalaman berhasil ditambahkan!'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (mounted) _showError('Gagal menyimpan pengalaman. Silakan coba lagi.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -95,6 +144,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
       body: Form(
         key: _formKey,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 72),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -161,11 +211,11 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                     ),
                   ),
                   initialValue: _category,
-                  items: _categories
+                  items: Experience.categories.entries
                       .map(
                         (category) => DropdownMenuItem(
-                          value: category,
-                          child: Text(category),
+                          value: category.key,
+                          child: Text(category.value),
                         ),
                       )
                       .toList(),
@@ -295,63 +345,10 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                     style: ButtonStyle(
                       backgroundColor: WidgetStateProperty.all(Colors.indigo),
                     ),
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        // Simpan pengalaman ke daftar di memori agar tampil
-                        // pada halaman Experience List.
-                        Experience.items.add(
-                          Experience(
-                            title: _title,
-                            description: _description,
-                            category: _category,
-                            thumbnailUrl: _thumbnailUrl.trim(),
-                            startDate: _startDate!,
-                            endDate: _isOngoing ? null : _endDate,
-                          ),
-                        );
-                        showDialog(
-                          context: context,
-                          builder: (context) {
-                            return AlertDialog(
-                              title: const Text(
-                                'Pengalaman berhasil ditambahkan!',
-                              ),
-                              content: SingleChildScrollView(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Judul: $_title'),
-                                    Text('Deskripsi: $_description'),
-                                    Text('Kategori: $_category'),
-                                    Text(
-                                      'Thumbnail: ${_thumbnailUrl.trim().isEmpty ? "-" : _thumbnailUrl}',
-                                    ),
-                                    Text(
-                                      'Tanggal Mulai: ${_formatDate(_startDate!)}',
-                                    ),
-                                    Text(
-                                      'Tanggal Selesai: ${_isOngoing ? "Sedang berlangsung" : _formatDate(_endDate!)}',
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  child: const Text('OK'),
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                    _resetForm();
-                                  },
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      }
-                    },
-                    child: const Text(
-                      "Save",
-                      style: TextStyle(color: Colors.white),
+                    onPressed: _isSubmitting ? null : _submit,
+                    child: Text(
+                      _isSubmitting ? 'Menyimpan…' : 'Save',
+                      style: const TextStyle(color: Colors.white),
                     ),
                   ),
                 ),

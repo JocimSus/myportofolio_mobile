@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:portfolio_mobile/config/config.dart';
+import 'package:portfolio_mobile/models/experience.dart';
 import 'package:portfolio_mobile/models/project.dart';
 
 /// Exception thrown when an API request returns a non-2xx status code.
@@ -24,6 +25,52 @@ class ApiClient {
   final String baseUrl;
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
+
+  Future<List<Experience>> getExperiences({String? title}) async {
+    final query = title?.trim() ?? '';
+    final uri = _uri('/api/v1/experiences/');
+    final response = await _client.get(
+      query.isEmpty ? uri : uri.replace(queryParameters: {'title': query}),
+      headers: const {'Accept': 'application/json'},
+    );
+    _ensureSuccess(response);
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return decoded
+        .map((item) => Experience.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Experience> getExperience(String id) async {
+    final response = await _client.get(
+      _uri('/api/v1/experiences/${Uri.encodeComponent(id)}/'),
+      headers: const {'Accept': 'application/json'},
+    );
+    return _decodeExperience(response);
+  }
+
+  Future<Experience> createExperience(
+    Experience experience, {
+    required String token,
+  }) async {
+    final response = await _client.post(
+      _uri('/api/v1/experiences/'),
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json; charset=UTF-8',
+        'Authorization': 'Token $token',
+      },
+      body: jsonEncode(experience.toJson()),
+    );
+    return _decodeExperience(response);
+  }
+
+  Experience _decodeExperience(http.Response response) {
+    _ensureSuccess(response);
+    return Experience.fromJson(
+      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+    );
+  }
 
   Future<List<Project>> getProjects() async {
     final response = await _client.get(

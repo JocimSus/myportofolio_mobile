@@ -48,11 +48,11 @@ class ItemCard extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const ExperienceListPage()),
             );
           } else if (item.name == "Tambah Pengalaman") {
-            final authorized = await ensureLoggedIn(context);
-            if (!authorized || !context.mounted) return;
+            final created = await ExperienceFormPage.open(context);
+            if (!created || !context.mounted) return;
             await Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const ExperienceFormPage()),
+              MaterialPageRoute(builder: (_) => const ExperienceListPage()),
             );
           } else if (item.name == "Logout") {
             if (!context.read<AuthState>().isLoggedIn) {

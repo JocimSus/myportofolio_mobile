@@ -21,23 +21,18 @@ class LeftDrawer extends StatelessWidget {
         children: [
           const DrawerHeader(
             decoration: BoxDecoration(color: Colors.indigo),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'My Portfolio',
-                  style: TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'My Portfolio',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
                 ),
-                SizedBox(height: 10),
-                Text(
-                  'Explore personal projects and experiences!',
-                  style: TextStyle(fontSize: 15, color: Colors.white),
-                ),
-              ],
+              ),
             ),
           ),
           ListTile(
@@ -95,11 +90,11 @@ class LeftDrawer extends StatelessWidget {
               leading: const Icon(Icons.work_history_outlined),
               title: const Text('Add Experience'),
               onTap: () async {
-                final authorized = await ensureLoggedIn(context);
-                if (!authorized || !context.mounted) return;
+                final created = await ExperienceFormPage.open(context);
+                if (!created || !context.mounted) return;
                 Navigator.pushReplacement(
                   context,
-                  MaterialPageRoute(builder: (_) => const ExperienceFormPage()),
+                  MaterialPageRoute(builder: (_) => const ExperienceListPage()),
                 );
               },
             ),

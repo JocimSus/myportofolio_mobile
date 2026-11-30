@@ -1,116 +1,177 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:portfolio_mobile/models/experience.dart';
+import 'package:portfolio_mobile/screens/experience_detail.dart';
 import 'package:portfolio_mobile/screens/experience_form.dart';
+import 'package:portfolio_mobile/services/api_client.dart';
+import 'package:portfolio_mobile/widgets/experience_thumbnail.dart';
 import 'package:portfolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
-class ExperienceListPage extends StatelessWidget {
+class ExperienceListPage extends StatefulWidget {
   const ExperienceListPage({super.key});
+
+  @override
+  State<ExperienceListPage> createState() => _ExperienceListPageState();
+}
+
+class _ExperienceListPageState extends State<ExperienceListPage> {
+  final _search = TextEditingController();
+  String _title = '';
+  late Future<List<Experience>> _experiences;
+
+  @override
+  void initState() {
+    super.initState();
+    _experiences = context.read<ApiClient>().getExperiences();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final request = context.read<ApiClient>().getExperiences(title: _title);
+    setState(() {
+      _experiences = request;
+    });
+    try {
+      await request;
+    } catch (_) {
+      // FutureBuilder renders the error and Retry action.
+    }
+  }
+
+  void _submitSearch(String value) {
+    _title = value.trim();
+    _reload();
+  }
+
+  Future<void> _addExperience() async {
+    if (await ExperienceFormPage.open(context) && mounted) {
+      _search.clear();
+      _submitSearch('');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Center(child: Text('Experience List')),
-        backgroundColor: Colors.indigo,
-        foregroundColor: Colors.white,
+        title: const Text('Experience List'),
+        actions: [
+          IconButton(
+            tooltip: 'Tambah Pengalaman',
+            onPressed: _addExperience,
+            icon: const Icon(Icons.add),
+          ),
+        ],
       ),
       drawer: const LeftDrawer(),
-      body: Experience.items.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.work_off_outlined,
-                    size: 64,
-                    color: Colors.grey,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text('Belum ada pengalaman yang ditambahkan.'),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ExperienceFormPage(),
-                        ),
-                      );
-                    },
-                    child: const Text('Tambah pengalaman pertama'),
-                  ),
-                ],
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: _search,
+              textInputAction: TextInputAction.search,
+              onSubmitted: _submitSearch,
+              decoration: InputDecoration(
+                labelText: 'Cari judul pengalaman',
+                prefixIcon: IconButton(
+                  tooltip: 'Cari',
+                  onPressed: () => _submitSearch(_search.text),
+                  icon: const Icon(Icons.search),
+                ),
+                suffixIcon: IconButton(
+                  tooltip: 'Hapus pencarian',
+                  onPressed: () {
+                    _search.clear();
+                    _submitSearch('');
+                  },
+                  icon: const Icon(Icons.clear),
+                ),
+                border: const OutlineInputBorder(),
               ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.all(8.0),
-              itemCount: Experience.items.length,
-              itemBuilder: (context, index) {
-                final Experience experience = Experience.items[index];
-                return Card(
-                  elevation: 2.0,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<Experience>>(
+              future: _experiences,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                experience.title,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16.0,
+                        const Text('Gagal memuat pengalaman.'),
+                        TextButton(
+                          onPressed: _reload,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                final experiences = snapshot.data!;
+                return RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: [
+                      if (experiences.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            _title.isEmpty
+                                ? 'Belum ada pengalaman yang ditambahkan.'
+                                : 'Tidak ada pengalaman yang cocok.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      for (final experience in experiences)
+                        Card(
+                          child: ListTile(
+                            leading: ExperienceThumbnail(
+                              url: experience.thumbnailUrl,
+                            ),
+                            title: Text(experience.title),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(experience.categoryLabel),
+                                Text(experience.periodLabel),
+                                Text(
+                                  experience.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ExperienceDetailPage(
+                                  experience: experience,
                                 ),
                               ),
                             ),
-                            // Penanda kecil untuk pengalaman yang masih berjalan.
-                            if (experience.isOngoing)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .secondary,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Text(
-                                  'Berlangsung',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          experience.category,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.primary,
-                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                        Text(
-                          experience.periodLabel,
-                          style: const TextStyle(color: Colors.grey),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(experience.description),
-                        if (experience.thumbnailUrl.trim().isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text('Thumbnail: ${experience.thumbnailUrl}'),
-                        ],
-                      ],
-                    ),
+                    ],
                   ),
                 );
               },
             ),
+          ),
+        ],
+      ),
     );
   }
 }

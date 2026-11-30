@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -50,11 +51,12 @@ void main() {
   testWidgets('drawer list handles loading, retry, empty, and refresh', (
     tester,
   ) async {
+    final initialResponse = Completer<http.Response>();
     var calls = 0;
     final client = MockClient((request) async {
       calls++;
       return switch (calls) {
-        1 => http.Response('{}', 500),
+        1 => initialResponse.future,
         2 => http.Response('[]', 200),
         _ => http.Response(jsonEncode([experience]), 200),
       };
@@ -63,6 +65,10 @@ void main() {
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Experience List'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    initialResponse.complete(http.Response('{}', 500));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
@@ -75,14 +81,24 @@ void main() {
   testWidgets('create preserves draft across 403 and revoked-token login', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     var logins = 0;
     var posts = 0;
+    var reads = 0;
+    var logouts = 0;
     final client = MockClient((request) async {
       if (request.url.path.endsWith('/auth/token/')) {
         return http.Response(jsonEncode({'token': 'token-${++logins}'}), 200);
       }
       if (request.method == 'GET') {
+        reads++;
         return http.Response(jsonEncode([experience]), 200);
+      }
+      if (request.url.path.endsWith('/auth/logout/')) {
+        logouts++;
+        expect(request.headers['Authorization'], 'Token token-2');
+        return http.Response('', 204);
       }
       posts++;
       expect(request.url.path, '/api/v1/experiences/');
@@ -131,11 +147,17 @@ void main() {
     await tap(save);
     await login();
     expect(posts, 2);
+    expect(logouts, 0);
     expect(find.text('Teaching Assistant'), findsOneWidget);
     await tap(save);
     await tap(find.text('OK'));
     expect(posts, 3);
+    expect(reads, 1);
     expect(find.text('Experience List'), findsOneWidget);
     expect(find.text('Teaching Assistant'), findsOneWidget);
+    await tap(find.byTooltip('Open navigation menu'));
+    await tap(find.text('Logout'));
+    expect(logouts, 1);
+    expect(find.text('Login'), findsOneWidget);
   });
 }

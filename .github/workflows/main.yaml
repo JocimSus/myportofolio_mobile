@@ -37,10 +37,13 @@ jobs:
         run: dart run build_runner build --delete-conflicting-outputs
 
       - name: Build APK
-        run: flutter build apk --release
+        run: >-
+          flutter build apk --release
+          --dart-define=API_BASE_URL=https://joachim-susatiyo-portofolio.pws.cs.ui.ac.id
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
+          if-no-files-found: error
           path: build/app/outputs/flutter-apk/app-release.apk
